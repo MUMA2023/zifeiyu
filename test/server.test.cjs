@@ -110,13 +110,30 @@ async function fixture(t, flags = [], withExport = false) {
   };
 }
 const headers = { 'X-Zifeiyu': 'inspect' };
+function readFrames(reader) {
+  let buffer = '';
+  const decoder = new TextDecoder();
+  return async function next() {
+    while (!buffer.includes('\n\n')) {
+      const chunk = await reader.read();
+      assert(!chunk.done);
+      buffer += decoder.decode(chunk.value, { stream: true });
+    }
+    const end = buffer.indexOf('\n\n'),
+      row = buffer.slice(0, end);
+    buffer = buffer.slice(end + 2);
+    assert(!/DO_NOT_SEND|Example title|quota|remaining/.test(row));
+    return JSON.parse(row.split('data: ')[1]);
+  };
+}
 test('selected integrations reach live inspection and replay without sharing source data', async (t) => {
   const { projectKey, record } = require('../src/hooks.cjs');
-  const { get, sandbox } = await fixture(t, ['--agents', 'cursor,gemini,copilot']);
+  const ids = ['cursor', 'gemini', 'copilot'];
+  const { get, sandbox } = await fixture(t, ['--agents', ids.join(',')]);
   assert.match(await (await get('/')).text(), /data-agents="cursor,gemini,copilot"/);
   assert.deepEqual(await (await get('/inspect/codex/live', { headers })).json(), []);
   assert.equal((await get('/inspect/unknown/live', { headers })).status, 404);
-  for (const id of ['cursor', 'gemini', 'copilot'])
+  for (const id of ids)
     for (const kind of ['start', 'tool', 'result', 'done']) {
       record(
         { id, key: projectKey(root), sid: 'DO_NOT_SEND', kind },
@@ -125,11 +142,11 @@ test('selected integrations reach live inspection and replay without sharing sou
     }
   const stream = (await get('/events')).body.getReader();
   try {
-    let data = '';
-    while (!data.includes('"mode":4'))
-      data += new TextDecoder().decode((await stream.read()).value);
-    assert(!data.includes('DO_NOT_SEND'));
-    for (const id of ['cursor', 'gemini', 'copilot']) {
+    // A server poll can land between hook writes. Wait for one complete snapshot.
+    const next = readFrames(stream);
+    let states = await next();
+    while (!ids.every((id) => states[id].mode === 4)) states = await next();
+    for (const id of ids) {
       const rows = await (await get('/inspect/' + id + '/live', { headers })).json();
       assert.equal(rows[0].phase, 'done');
       assert.equal(rows[0].returned, 1);
@@ -176,19 +193,7 @@ test('demo and live use separate inputs and inspection is opt-in', async (t) => 
   assert(!JSON.stringify(info).includes('DO_NOT_SEND'));
   const stream = await get('/events'),
     reader = stream.body.getReader();
-  let buffer = '';
-  async function next() {
-    while (!buffer.includes('\n\n')) {
-      const chunk = await reader.read();
-      assert(!chunk.done);
-      buffer += new TextDecoder().decode(chunk.value);
-    }
-    const end = buffer.indexOf('\n\n'),
-      row = buffer.slice(0, end);
-    buffer = buffer.slice(end + 2);
-    assert(!/DO_NOT_SEND|Example title|quota|remaining/.test(row));
-    return JSON.parse(row.split('data: ')[1]);
-  }
+  const next = readFrames(reader);
   try {
     const first = await next();
     assert.equal(first.codex.mode, 1);
