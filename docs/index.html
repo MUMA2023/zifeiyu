@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en" data-source="demo">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#041b33" />
+    <title>Zifeiyu</title>
+    <meta
+      name="description"
+      content="A quiet animated aquarium for coding agents. Hover over a fish to inspect a task."
+    />
+    <link rel="icon" type="image/png" href="assets/open-water.png" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #010f20;
+        user-select: none;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        color: #c7dce7;
+        font:
+          13px system-ui,
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      main {
+        touch-action: none;
+        position: relative;
+        width: min(100vw, 177.684vh);
+        aspect-ratio: 1672/941;
+        overflow: hidden;
+        isolation: isolate;
+        outline: 0;
+      }
+      img,
+      canvas {
+        display: block;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      main.still {
+        cursor: none;
+      }
+      nav {
+        position: fixed;
+        bottom: max(6vh, env(safe-area-inset-bottom));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        max-width: 96vw;
+        padding: 6px;
+        background: #04182c80;
+        border: 1px solid #b7def218;
+        border-radius: 22px;
+        backdrop-filter: blur(12px);
+        opacity: 0;
+        transition: opacity 0.55s;
+        pointer-events: none;
+      }
+      nav.visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      button {
+        font: inherit;
+        letter-spacing: 0.08em;
+        padding: 7px 12px;
+        border: 0;
+        border-radius: 16px;
+        background: none;
+        color: #cce4f2ab;
+        cursor: pointer;
+        transition:
+          color 0.45s,
+          background 0.45s;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        color: #ecf9ff;
+        background: #b0d8ee21;
+      }
+      kbd {
+        font:
+          11px ui-monospace,
+          monospace;
+        margin-right: 6px;
+        opacity: 0.55;
+      }
+      nav {
+        padding: 7px 10px 7px 19px;
+        gap: 8px;
+        border-radius: 26px;
+        box-shadow: 0 7px 34px #03142038;
+      }
+      output {
+        display: inline-flex;
+        gap: 10px;
+        align-items: center;
+        font-size: 12px;
+        letter-spacing: 0.035em;
+        padding-right: 11px;
+        border-right: 1px solid #b7def226;
+        line-height: 24px;
+      }
+      nav {
+        padding: 9px 12px 9px 18px;
+        border-radius: 20px;
+        gap: 12px;
+      }
+      .rows {
+        display: grid;
+        grid-template-columns: auto auto auto;
+        gap: 3px 14px;
+        align-items: center;
+      }
+      .rows .agent {
+        padding: 4px 5px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        font-size: 12px;
+      }
+      .rows .agent:hover {
+        background: #b0d8ee21;
+      }
+      #hide {
+        position: absolute;
+        top: 5px;
+        right: 6px;
+        padding: 4px 8px;
+      }
+      #controls {
+        padding-right: 34px;
+        max-height: 82dvh;
+        overflow: auto;
+      }
+      output {
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: #d6e5efd9;
+        border: 0;
+        min-width: 145px;
+      }
+      .rows button {
+        text-align: left;
+      }
+      @media (max-width: 530px) {
+        .rows {
+          gap: 2px 5px;
+        }
+        output {
+          min-width: 0;
+          padding: 0;
+        }
+        button {
+          font-size: 11px;
+          padding: 6px;
+        }
+      }
+      button:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      #notice {
+        position: fixed;
+        right: 3.3vw;
+        top: 4.2vh;
+        opacity: 0;
+        letter-spacing: 0.14em;
+        font-size: 11px;
+        transition: opacity 1s;
+        pointer-events: none;
+      }
+      #notice.show {
+        opacity: 0.67;
+      }
+      #detail {
+        --tint: #91e6f9;
+        position: fixed;
+        z-index: 3;
+        top: 0;
+        left: 0;
+        width: min(300px, calc(100vw - 24px));
+        pointer-events: none;
+        padding: 15px 17px 14px;
+        opacity: 0;
+        transform: translateY(4px);
+        transition:
+          opacity 0.18s,
+          transform 0.24s;
+        border-radius: 15px;
+        border: 1px solid #c2e4ff29;
+        background: linear-gradient(135deg, #0b2d45e0, #061b30df);
+        box-shadow: 0 12px 38px #010d2026;
+        backdrop-filter: blur(16px);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: #bad1df;
+      }
+      #detail[data-source='hermes'] {
+        --tint: #ffc580;
+      }
+      #detail.open {
+        opacity: 1;
+        transform: none;
+      }
+      #detail header,
+      #detail .metrics,
+      #detail .note {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #detail header strong {
+        color: var(--tint);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        letter-spacing: 0.04em;
+        font: 600 14px system-ui;
+      }
+      .rows .agent,
+      #detail header strong {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      canvas.portrait {
+        position: static;
+        display: block;
+        width: 53px;
+        height: 30px;
+        flex: none;
+      }
+      #detail canvas.portrait {
+        width: 39px;
+        height: 22px;
+      }
+      .agent small,
+      #species {
+        display: block;
+        color: #a0bfd0;
+        font: 400 11px/1.5 system-ui;
+        letter-spacing: 0.02em;
+      }
+      .rows .agent {
+        border-radius: 11px;
+      }
+      @media (max-width: 580px) {
+        .rows .agent {
+          gap: 5px;
+          letter-spacing: 0;
+          font-size: 11px;
+        }
+        .agent canvas.portrait {
+          width: 34px;
+          height: 20px;
+        }
+        #controls {
+          padding-left: 7px;
+          padding-right: 24px;
+        }
+        .rows output {
+          font-size: 11px;
+          line-height: 1.35;
+        }
+        .rows kbd {
+          display: none;
+        }
+      }
+      @media (max-width: 365px) {
+        .agent canvas.portrait {
+          display: none;
+        }
+      }
+      #phase {
+        font-size: 12px;
+        color: #c0dbe9;
+      }
+      #task {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        margin: 12px 0 9px;
+        font:
+          500 16px/1.45 system-ui,
+          'Microsoft YaHei',
+          sans-serif;
+        letter-spacing: 0.01em;
+        color: #f2f8fc;
+      }
+      #detail .note {
+        border-top: 1px solid #cbe9fe20;
+        padding-top: 10px;
+        margin-top: 12px;
+        font-size: 12px;
+        color: #97b7cc;
+      }
+      #work {
+        color: var(--tint);
+      }
+      #track {
+        margin: 11px 0 0;
+        height: 3px;
+        overflow: hidden;
+        border-radius: 3px;
+        background: #96b9cf30;
+      }
+      #fill {
+        height: 100%;
+        background: var(--tint);
+        border-radius: inherit;
+        transition: width 0.45s;
+      }
+      #extra {
+        color: #afcbd9;
+        line-height: 1.7;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+      }
+      #extra:not(:empty) {
+        border-top: 1px solid #cbe9fe20;
+        margin-top: 9px;
+        padding-top: 7px;
+      }
+      #quota:not([hidden]) {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        gap: 4px 14px;
+        color: #90afc2;
+        font-size: 11.5px;
+        margin-top: 7px;
+        line-height: 1.5;
+      }
+      #quota span:not(:first-child) {
+        text-align: right;
+      }
+      #quota small {
+        display: block;
+        font-size: 11px;
+        color: #89a7bc;
+        margin-top: 3px;
+      }
+      #target {
+        position: fixed;
+        width: 34px;
+        height: 20px;
+        transform: translate(-50%, -50%);
+        border: 1px solid #bcedfa75;
+        border-radius: 60%;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s;
+      }
+      #target.on {
+        opacity: 1;
+      }
+      #guideLink {
+        color: #cce4f2bb;
+        font-size: 12px;
+        text-decoration: none;
+        padding: 7px;
+      }
+      #guideLink:hover {
+        color: #ecf9ff;
+      }
+      #modes:not([hidden]) {
+        display: flex;
+        gap: 3px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      html[data-source='demo'] .rows {
+        grid-template-columns: auto auto;
+      }
+      html[data-source='demo'] nav {
+        max-width: min(96vw, 700px);
+      }
+      #hint {
+        position: fixed;
+        z-index: 1;
+        max-width: 94vw;
+        bottom: 7vh;
+        text-align: center;
+        font-size: 12px;
+        color: #bedae8;
+        letter-spacing: 0.06em;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 1.2s;
+      }
+      #hint.intro {
+        opacity: 0.8;
+      }
+      body:has(nav.visible) #hint,
+      body:has(#detail.open) #hint {
+        opacity: 0;
+      }
+      @media (max-aspect-ratio: 3/2) {
+        main {
+          width: 100vw;
+          height: 100dvh;
+          aspect-ratio: auto;
+        }
+        #water {
+          object-fit: cover;
+          object-position: 23% 50%;
+        }
+        nav {
+          max-height: 80vh;
+          overflow: auto;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hint"></div>
+    <main
+      id="sea"
+      aria-label="子非鱼。滚轮或双指缩放，Esc 返回远景。H 显示控制，双击全屏，空格暂停。"
+      tabindex="0"
+    >
+      <img draggable="false" id="water" src="assets/open-water.png" alt="" /><canvas
+        id="surface"
+        aria-hidden="true"
+      ></canvas>
+      <canvas id="closeup" aria-hidden="true" hidden></canvas>
+    </main>
+    <div id="notice" role="status"></div>
+    <div id="target" aria-hidden="true"></div>
+    <aside id="detail" role="tooltip" aria-hidden="true">
+      <header>
+        <strong
+          ><canvas id="portrait" class="portrait" aria-hidden="true"></canvas
+          ><span><span id="identity"></span><small id="species"></small></span></strong
+        ><span id="phase"></span>
+      </header>
+      <div id="task"></div>
+      <div class="metrics"><span id="work"></span><span id="elapsed"></span></div>
+      <div id="track" hidden><div id="fill"></div></div>
+      <div class="note"><span id="activity"></span><span id="moment"></span></div>
+      <div id="extra"></div>
+      <div id="quota" hidden></div>
+    </aside>
+    <nav id="controls" aria-label="实时控制" inert>
+      <div class="rows"></div>
+      <div id="modes" hidden></div>
+      <button id="play">Pause</button>
+      <button id="overview">Wide view</button>
+      <a id="guideLink" href="species.html" hidden>Field guide ↗</a>
+      <button id="hide" aria-label="隐藏控制">×</button>
+    </nav>
+    <script src="agents.js"></script>
+    <script src="varieties.js"></script>
+    <script src="demo.js"></script>
+    <script src="school.js"></script>
+    <script src="lens.js"></script>
+    <script src="profiles.js"></script>
+    <script src="macro.js"></script>
+    <script src="render.js"></script>
+    <script src="player.js"></script>
+    <script src="hover.js"></script>
+  </body>
+</html>
